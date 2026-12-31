@@ -9,15 +9,9 @@ import (
 	"errors"
 )
 
-func handlerAddFeed(s *state, cmd command) error {
+func handlerAddFeed(s *state, cmd command, user database.User) error {
 	if len(cmd.args) < 2 {
 		return fmt.Errorf("expected feed name and url, but only received %d argument(s)", len(cmd.args))
-	}
-
-	current_user_name := s.config.CurrentUserName
-	user, err := s.db.GetUser(context.Background(), current_user_name)
-	if err != nil {
-		return err
 	}
 
 	params := database.CreateFeedParams {

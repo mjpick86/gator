@@ -7,6 +7,8 @@ import (
 	"context"
 	"html"
 	"fmt"
+	"errors"
+	"time"
 )
 
 
@@ -63,10 +65,42 @@ func fetchFeed(ctx context.Context, feedUrl string) (*RSSFeed, error) {
 }
 
 func handlerAgg(s *state, cmd command) error {
-	feed, err := fetchFeed(context.Background(), "https://www.wagslane.dev/index.xml")
+	if len(cmd.args) < 1 {
+		return errors.New("no arguments provided, timeBetweenReqs expected")
+	}
+
+	timeBetweenReqs, err := time.ParseDuration(cmd.args[0])
 	if err != nil {
 		return err
 	}
-	fmt.Println(feed)
+	ticker := time.NewTicker(timeBetweenReqs)
+	fmt.Printf("Collecting feeds every %v\n", timeBetweenReqs)
+	for ; ; <-ticker.C {
+		err := scrapeFeeds(s)
+		if err != nil {
+			return err
+		}
+	}
+}
+
+func scrapeFeeds(s *state) error {
+	next_feed, err := s.db.GetNextFeedToFetch(context.Background())
+	if err != nil {
+		return err
+	}
+
+	err = s.db.MarkFeedFetched(context.Background(), next_feed.ID)
+	if err != nil {
+		return err
+	}
+
+	feed, err := fetchFeed(context.Background(), next_feed.Url)
+	if err != nil {
+		return err
+	}
+	fmt.Println(feed.Channel.Title)
+	for _, item := range feed.Channel.Item {
+		fmt.Println(item.Title)
+	}
 	return nil
 }
