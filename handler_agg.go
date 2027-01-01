@@ -9,6 +9,11 @@ import (
 	"fmt"
 	"errors"
 	"time"
+	"database/sql"
+	"github.com/mjpick86/gator/internal/database"
+	"github.com/google/uuid"
+	"strings"
+	"log"
 )
 
 
@@ -94,13 +99,39 @@ func scrapeFeeds(s *state) error {
 		return err
 	}
 
-	feed, err := fetchFeed(context.Background(), next_feed.Url)
+	rssFeed, err := fetchFeed(context.Background(), next_feed.Url)
 	if err != nil {
 		return err
 	}
-	fmt.Println(feed.Channel.Title)
-	for _, item := range feed.Channel.Item {
-		fmt.Println(item.Title)
+	fmt.Println(rssFeed.Channel.Title)
+	for _, item := range rssFeed.Channel.Item {
+		publishedAt := sql.NullTime{}
+		if t, err := time.Parse(time.RFC1123Z, item.PubDate); err == nil {
+			publishedAt = sql.NullTime{
+				Time: t,
+				Valid: true,
+			}
+		}
+		_, err = s.db.CreatePost(context.Background(), database.CreatePostParams{
+			ID:        uuid.New(),
+			CreatedAt: time.Now(),
+			UpdatedAt: time.Now(),
+			FeedID:    next_feed.ID,
+			Title:     item.Title,
+			Description: sql.NullString{
+				String: item.Description,
+				Valid:  true,
+			},
+			Url:         item.Link,
+			PublishedAt: publishedAt,
+		})
+		if err != nil {
+			if strings.Contains(err.Error(), "duplicate key value violates unique constraint") {
+				continue
+			}
+			log.Printf("Couldn't create post: %v", err)
+			continue
+		}
 	}
 	return nil
 }
